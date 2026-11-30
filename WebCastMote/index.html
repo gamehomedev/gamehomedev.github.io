@@ -4,34 +4,55 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>WebCastMote Receiver</title>
-    <link rel="stylesheet" href="receiver.css?v=24">
+    <link rel="stylesheet" href="receiver.css?v=25">
 </head>
 <body>
     <video id="cast-video" class="castMediaElement" autoplay playsinline></video>
+
+    <div id="center-buffering" class="center-buffering" aria-hidden="true">
+        <div class="center-spinner"></div>
+    </div>
 
     <main id="receiver-ui" class="receiver-ui" data-state="splash" aria-live="polite">
         <div class="ambient ambient-one"></div>
         <div class="ambient ambient-two"></div>
         <header class="brand">
-            <div class="brand-mark" aria-hidden="true">W</div>
+            <div class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M13 11.2C13 10.1 14.2 9.4 15.1 10L25.4 16.8C26.2 17.3 26.2 18.7 25.4 19.2L15.1 26C14.2 26.6 13 25.9 13 24.8V11.2Z" fill="currentColor"/>
+                    <path d="M7.5 24.5A3.5 3.5 0 0 1 11 28" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                    <path d="M7.5 20A8 8 0 0 1 15.5 28" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".68"/>
+                </svg>
+            </div>
             <span>WebCastMote</span>
-            <span class="receiver-version-badge receiver-version-label">v24</span>
+            <span class="receiver-version-badge receiver-version-label">v25</span>
         </header>
         <section class="status-stage">
             <div id="status-visual" class="status-visual" aria-hidden="true">
-                <div class="status-ring"></div><div class="status-core">W</div>
+                <div class="status-ring"></div>
+                <div class="status-core">
+                    <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M13 11.2C13 10.1 14.2 9.4 15.1 10L25.4 16.8C26.2 17.3 26.2 18.7 25.4 19.2L15.1 26C14.2 26.6 13 25.9 13 24.8V11.2Z" fill="currentColor"/>
+                        <path d="M7.5 24.5A3.5 3.5 0 0 1 11 28" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                        <path d="M7.5 20A8 8 0 0 1 15.5 28" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".68"/>
+                    </svg>
+                </div>
             </div>
             <p id="status-kicker" class="status-kicker">WELCOME</p>
             <h1 id="status-title">WebCastMote</h1>
             <p id="status-detail" class="status-detail">A better way to enjoy media on your TV</p>
         </section>
         <section id="media-panel" class="media-panel" hidden>
-            <div class="media-art" aria-hidden="true"><span class="media-play"></span></div>
+            <div id="media-art" class="media-art" aria-hidden="true">
+                <img id="media-poster" class="media-poster" alt="" hidden>
+                <span id="media-art-icon" class="media-art-icon" data-mode="play"></span>
+            </div>
             <div class="media-copy">
                 <div class="media-heading-row">
                     <p id="media-eyebrow" class="media-eyebrow">NOW PLAYING</p>
                     <div class="media-meta-badges">
-                        <span class="media-version-pill receiver-version-label">v24</span>
+                        <span id="media-audio-badge" class="media-track-pill" hidden></span>
+                        <span id="media-cc-badge" class="media-track-pill" hidden>CC</span>
                         <span id="media-state" class="media-state">Playing</span>
                     </div>
                 </div>
@@ -45,15 +66,15 @@
     <div id="receiver-message" role="alert" hidden>
         <div class="error-symbol" aria-hidden="true">!</div>
         <h1 id="receiver-message-title"></h1><p id="receiver-message-detail"></p>
-        <span class="receiver-version-badge receiver-version-label error-version">v24</span>
+        <span class="receiver-version-badge receiver-version-label error-version">v25</span>
     </div>
-    <script src="mux.min.js?v=24"></script>
+    <script src="mux.min.js?v=25"></script>
     <script>
         if (typeof muxjs === 'undefined') {
             document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/mux.js/6.0.1/mux.min.js"><\/script>');
         }
     </script>
     <script src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-    <script src="receiver.js?v=24"></script>
+    <script src="receiver.js?v=25"></script>
 </body>
 </html>

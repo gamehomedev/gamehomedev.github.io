@@ -1,7 +1,7 @@
 (() => {
     'use strict';
 
-    const RECEIVER_VERSION_CODE = 24;
+    const RECEIVER_VERSION_CODE = 25;
     const RECEIVER_VERSION_NAME = `v${RECEIVER_VERSION_CODE}`;
     const DIAGNOSTICS_NAMESPACE = 'urn:x-cast:com.gamehomedev.webcastmote.diagnostics';
     const HLS_CONTENT_TYPE = 'application/vnd.apple.mpegurl';
@@ -161,6 +161,12 @@
             this.statusDetail = document.getElementById('status-detail');
             this.footer = document.getElementById('receiver-footer');
             this.mediaPanel = document.getElementById('media-panel');
+            this.mediaArt = document.getElementById('media-art');
+            this.mediaPoster = document.getElementById('media-poster');
+            this.mediaArtIcon = document.getElementById('media-art-icon');
+            this.mediaAudioBadge = document.getElementById('media-audio-badge');
+            this.mediaCcBadge = document.getElementById('media-cc-badge');
+            this.centerBuffering = document.getElementById('center-buffering');
             this.mediaEyebrow = document.getElementById('media-eyebrow');
             this.mediaState = document.getElementById('media-state');
             this.mediaTitle = document.getElementById('media-title');
@@ -181,10 +187,41 @@
             this.title = media?.metadata?.title || media?.customData?.title || 'Web video';
             this.mediaTitle.textContent = this.title;
             this.mediaPanel.hidden = false;
+            this.setTrackBadges({ audioLabel: null, ccActive: false });
+            const posterUrl = media?.metadata?.images?.[0]?.url || media?.customData?.posterUrl || '';
+            if (posterUrl && this.mediaPoster && this.mediaArt) {
+                this.mediaPoster.onload = () => {
+                    this.mediaPoster.hidden = false;
+                    this.mediaArt.classList.add('has-poster');
+                };
+                this.mediaPoster.onerror = () => {
+                    this.mediaPoster.hidden = true;
+                    this.mediaArt.classList.remove('has-poster');
+                };
+                this.mediaPoster.src = posterUrl;
+            } else if (this.mediaPoster && this.mediaArt) {
+                this.mediaPoster.removeAttribute('src');
+                this.mediaPoster.hidden = true;
+                this.mediaArt.classList.remove('has-poster');
+            }
             const w = Number(media?.customData?.width) || 0;
             const h = Number(media?.customData?.height) || 0;
             if (w > 0 && h > 0) {
                 setVideoHintDimensions(w, h);
+            }
+        }
+
+        setTrackBadges({ audioLabel, ccActive }) {
+            if (this.mediaAudioBadge) {
+                if (audioLabel) {
+                    this.mediaAudioBadge.textContent = `♪ ${audioLabel}`;
+                    this.mediaAudioBadge.hidden = false;
+                } else {
+                    this.mediaAudioBadge.hidden = true;
+                }
+            }
+            if (this.mediaCcBadge) {
+                this.mediaCcBadge.hidden = !ccActive;
             }
         }
 
@@ -219,19 +256,30 @@
             this.footer.hidden = !hasMedia;
             this.footer.textContent = hasMedia ? 'Control playback from WebCastMote on your phone' : 'Choose a video in WebCastMote on your phone';
 
+            if (this.centerBuffering) {
+                this.centerBuffering.classList.toggle(
+                    'is-visible',
+                    this.hasStartedPlayback && state === ReceiverState.BUFFERING,
+                );
+            }
+
             if (state === ReceiverState.PLAYING) {
                 this.mediaEyebrow.textContent = 'NOW PLAYING';
                 this.mediaState.textContent = 'Playing';
-                this.hideTimer = setTimeout(() => this.root.classList.add('is-idle'), 1800);
+                if (this.mediaArtIcon) this.mediaArtIcon.dataset.mode = 'play';
+                this.hideTimer = setTimeout(() => this.root.classList.add('is-idle'), 2200);
             } else if (state === ReceiverState.PAUSED) {
                 this.mediaEyebrow.textContent = 'PLAYBACK PAUSED';
                 this.mediaState.textContent = 'Paused';
+                if (this.mediaArtIcon) this.mediaArtIcon.dataset.mode = 'pause';
             } else if (state === ReceiverState.BUFFERING) {
                 this.mediaEyebrow.textContent = 'BUFFERING';
                 this.mediaState.textContent = 'Waiting';
+                if (this.mediaArtIcon) this.mediaArtIcon.dataset.mode = 'loading';
             } else if (state === ReceiverState.LOADING) {
                 this.mediaEyebrow.textContent = 'PREPARING MEDIA';
                 this.mediaState.textContent = 'Loading';
+                if (this.mediaArtIcon) this.mediaArtIcon.dataset.mode = 'loading';
             }
             this.updateProgress();
         }
@@ -240,13 +288,20 @@
             if (this.state !== ReceiverState.PLAYING) return;
             this.root.classList.remove('is-idle');
             clearTimeout(this.hideTimer);
-            this.hideTimer = setTimeout(() => this.root.classList.add('is-idle'), 1600);
+            this.hideTimer = setTimeout(() => this.root.classList.add('is-idle'), 2000);
         }
 
         resetMedia() {
             this.hasStartedPlayback = false;
             this.root.classList.remove('playback-active', 'is-idle');
             this.mediaPanel.hidden = true;
+            if (this.centerBuffering) this.centerBuffering.classList.remove('is-visible');
+            this.setTrackBadges({ audioLabel: null, ccActive: false });
+            if (this.mediaPoster && this.mediaArt) {
+                this.mediaPoster.removeAttribute('src');
+                this.mediaPoster.hidden = true;
+                this.mediaArt.classList.remove('has-poster');
+            }
             resetVideoLayout();
         }
 
@@ -519,6 +574,8 @@
     playerManager.addEventListener(cast.framework.events.EventType.PLAYER_LOAD_COMPLETE, () => {
         applyVideoLayout();
         view.updateProgress();
+        let activeAudioLabel = null;
+        let ccActive = false;
         if (preferredManifestAudio) {
             try {
                 const audioManager = playerManager.getAudioTracksManager();
@@ -531,6 +588,7 @@
                     tracks.find((t) => targetLang && (t.language || '').toLowerCase().startsWith(targetLang));
                 if (match && audioManager) {
                     audioManager.setActiveById(match.trackId);
+                    activeAudioLabel = match.name || match.language || null;
                     broadcastDiagnostic('AUDIO_TRACK_APPLIED', {
                         trackId: match.trackId,
                         name: match.name || null,
@@ -546,12 +604,14 @@
                 const textManager = playerManager.getTextTracksManager();
                 if (textManager) {
                     textManager.setActiveByIds(pendingActiveTrackIds);
+                    ccActive = true;
                     broadcastDiagnostic('TEXT_TRACKS_APPLIED', { activeTrackIds: pendingActiveTrackIds });
                 }
             } catch (error) {
                 console.warn('[WebCastMote] Failed to activate text tracks', error);
             }
         }
+        view.setTrackBadges({ audioLabel: activeAudioLabel, ccActive });
         broadcastDiagnostic('PLAYER_LOAD_COMPLETE');
     });
     playerManager.addEventListener(cast.framework.events.EventType.PLAYING, () => {
