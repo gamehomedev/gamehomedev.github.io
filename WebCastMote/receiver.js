@@ -1,7 +1,7 @@
 (() => {
     'use strict';
 
-    const RECEIVER_VERSION_CODE = 23;
+    const RECEIVER_VERSION_CODE = 24;
     const RECEIVER_VERSION_NAME = `v${RECEIVER_VERSION_CODE}`;
     const DIAGNOSTICS_NAMESPACE = 'urn:x-cast:com.gamehomedev.webcastmote.diagnostics';
     const HLS_CONTENT_TYPE = 'application/vnd.apple.mpegurl';
@@ -326,6 +326,8 @@
     let hintWidth = 0;
     let hintHeight = 0;
     let lastAppliedLayout = { vw: -1, vh: -1, sw: -1, sh: -1 };
+    let preferredManifestAudio = null;
+    let pendingActiveTrackIds = null;
 
     const applyVideoLayout = (force = false) => {
         if (!video) return;
@@ -469,6 +471,11 @@
         const media = request.media;
         if (!media) return request;
 
+        preferredManifestAudio = null;
+        pendingActiveTrackIds = Array.isArray(request.activeTrackIds) && request.activeTrackIds.length > 0
+            ? request.activeTrackIds.slice()
+            : null;
+
         const url = media.contentUrl || media.contentId || '';
         const declaredType = (media.contentType || '').toLowerCase();
         const looksLikeHls = declaredType.includes('mpegurl') || /(?:\.m3u8?(?:$|\?)|\/m3u8?\/|\/hls\/|\/list\/)/i.test(url);
@@ -512,6 +519,39 @@
     playerManager.addEventListener(cast.framework.events.EventType.PLAYER_LOAD_COMPLETE, () => {
         applyVideoLayout();
         view.updateProgress();
+        if (preferredManifestAudio) {
+            try {
+                const audioManager = playerManager.getAudioTracksManager();
+                const tracks = audioManager ? audioManager.getTracks() : [];
+                const targetName = (preferredManifestAudio.name || '').toLowerCase();
+                const targetLang = (preferredManifestAudio.language || '').toLowerCase();
+                const match =
+                    tracks.find((t) => targetName && (t.name || '').toLowerCase() === targetName) ||
+                    tracks.find((t) => targetLang && (t.language || '').toLowerCase() === targetLang) ||
+                    tracks.find((t) => targetLang && (t.language || '').toLowerCase().startsWith(targetLang));
+                if (match && audioManager) {
+                    audioManager.setActiveById(match.trackId);
+                    broadcastDiagnostic('AUDIO_TRACK_APPLIED', {
+                        trackId: match.trackId,
+                        name: match.name || null,
+                        language: match.language || null,
+                    });
+                }
+            } catch (error) {
+                console.warn('[WebCastMote] Failed to apply preferred audio track', error);
+            }
+        }
+        if (pendingActiveTrackIds && pendingActiveTrackIds.length > 0) {
+            try {
+                const textManager = playerManager.getTextTracksManager();
+                if (textManager) {
+                    textManager.setActiveByIds(pendingActiveTrackIds);
+                    broadcastDiagnostic('TEXT_TRACKS_APPLIED', { activeTrackIds: pendingActiveTrackIds });
+                }
+            } catch (error) {
+                console.warn('[WebCastMote] Failed to activate text tracks', error);
+            }
+        }
         broadcastDiagnostic('PLAYER_LOAD_COMPLETE');
     });
     playerManager.addEventListener(cast.framework.events.EventType.PLAYING, () => {
@@ -550,8 +590,23 @@
     playbackConfig.autoResumeNumberOfSegments = 1;
     playbackConfig.manifestRequestHandler = (requestInfo) => { requestInfo.withCredentials = false; return requestInfo; };
     playbackConfig.segmentRequestHandler = (requestInfo) => { requestInfo.withCredentials = false; return requestInfo; };
+    playbackConfig.captionsRequestHandler = (requestInfo) => { requestInfo.withCredentials = false; return requestInfo; };
     playbackConfig.manifestHandler = (manifest) => {
         let text = manifest.replace(/^\uFEFF/, '').trimStart();
+        const audioLines = text.match(/#EXT-X-MEDIA:[^\n]*TYPE=AUDIO[^\n]*/gi) || [];
+        for (const line of audioLines) {
+            if (/DEFAULT=YES/i.test(line)) {
+                const nameMatch = line.match(/NAME="([^"]+)"/i);
+                const langMatch = line.match(/LANGUAGE="([^"]+)"/i);
+                if (nameMatch || langMatch) {
+                    preferredManifestAudio = {
+                        name: nameMatch ? nameMatch[1] : '',
+                        language: langMatch ? langMatch[1] : '',
+                    };
+                    break;
+                }
+            }
+        }
         // Remove av01/av1 variants in TS manifests if other H.264 variants exist
         if (/#EXT-X-STREAM-INF:[^\n]*codecs="[^"]*avc1/i.test(text)) {
             text = text.replace(/#EXT-X-STREAM-INF:[^\n]*codecs="[^"]*av0?1[^"]*"[^\n]*\n[^\n#][^\n]*\n?/gi, '');
